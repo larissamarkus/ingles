@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0B0F1A">
+<link rel="manifest" href="/manifest.json">
+<title>Fluency Flow</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0B0F1A;--s1:#141925;--s2:#1C2333;--t1:#E8ECF4;--t2:#8892A8}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:'DM Sans',system-ui,sans-serif}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+button{font-family:inherit;cursor:pointer;border:none;outline:none;background:none}
+textarea,input{font-family:inherit;outline:none;border:none;background:none}
+textarea::placeholder{color:#5A6478}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:#2a3040;border-radius:2px}
+@keyframes pulse{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes micGlow{0%,100%{box-shadow:0 0 0 0 rgba(235,87,87,.4)}50%{box-shadow:0 0 0 10px rgba(235,87,87,0)}}
+@keyframes recPulse{0%,100%{opacity:.6}50%{opacity:1}}
+.act:active{transform:scale(.97);opacity:.9}
+.scroll-y{overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1}
+.safe-b{padding-bottom:max(20px,env(safe-area-inset-bottom))}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback} = React;
+
+/* ════════════════════════════════════════════
+   200 BUILT-IN PHRASES DATABASE
+   ════════════════════════════════════════════ */
+const PHRASES = [
+  // ── GREETINGS & BASICS (1-20) ──
+  {id:1,cat:"Greetings",emoji:"👋",en:"How's it going?",pt:"Como vai?",ex:["How's it going with your new job?","How's it going so far?"]},
+  {id:2,cat:"Greetings",emoji:"👋",en:"What's up?",pt:"E aí?",ex:["What's up, man?","What's up with the project?"]},
+  {id:3,cat:"Greetings",emoji:"👋",en:"Long time no see!",pt:"Quanto tempo!",ex:["Hey! Long time no see! How have you been?"]},
+  {id:4,cat:"Greetings",emoji:"☕",en:"Let's grab a coffee.",pt:"Vamos tomar um café.",ex:["Let's grab a coffee and catch up.","Wanna grab a coffee?"]},
+  {id:5,cat:"Greetings",emoji:"🤝",en:"Nice to meet you.",pt:"Prazer em conhecer.",ex:["Nice to meet you. I've heard a lot about you."]},
+  {id:6,cat:"Greetings",emoji:"👋",en:"See you later!",pt:"Até mais!",ex:["Alright, see you later!","See you later, take care!"]},
+  {id:7,cat:"Greetings",emoji:"😊",en:"How have you been?",pt:"Como você tem estado?",ex:["It's been a while! How have you been?"]},
+  {id:8,cat:"Greetings",emoji:"🌞",en:"Have a great day!",pt:"Tenha um ótimo dia!",ex:["Thanks for everything. Have a great day!"]},
+  {id:9,cat:"Greetings",emoji:"🫡",en:"Take care!",pt:"Se cuida!",ex:["Take care, talk to you soon!"]},
+  {id:10,cat:"Greetings",emoji:"😄",en:"I'm doing great, thanks!",pt:"Estou ótimo, obrigado!",ex:["I'm doing great, thanks for asking!"]},
+
+  // ── DAILY LIFE (11-50) ──
+  {id:11,cat:"Daily",emoji:"🛒",en:"I need to run some errands.",pt:"Preciso resolver umas coisas.",ex:["I need to run some errands after work.","Can we go later? I have to run some errands."]},
+  {id:12,cat:"Daily",emoji:"🍽️",en:"Let's eat out tonight.",pt:"Vamos comer fora hoje.",ex:["I don't feel like cooking. Let's eat out tonight."]},
+  {id:13,cat:"Daily",emoji:"🚗",en:"I'm stuck in traffic.",pt:"Estou preso no trânsito.",ex:["Sorry I'm late, I was stuck in traffic."]},
+  {id:14,cat:"Daily",emoji:"😴",en:"I overslept this morning.",pt:"Dormi demais hoje de manhã.",ex:["I overslept this morning and missed the bus."]},
+  {id:15,cat:"Daily",emoji:"📱",en:"My phone died.",pt:"Meu celular descarregou.",ex:["Sorry I didn't reply — my phone died."]},
+  {id:16,cat:"Daily",emoji:"🏠",en:"I'm working from home today.",pt:"Estou trabalhando de casa hoje.",ex:["I'm working from home today, so I'm available online."]},
+  {id:17,cat:"Daily",emoji:"🧹",en:"I need to clean up the house.",pt:"Preciso limpar a casa.",ex:["I can't go out now, I need to clean up the house."]},
+  {id:18,cat:"Daily",emoji:"💤",en:"I couldn't sleep last night.",pt:"Não consegui dormir ontem.",ex:["I couldn't sleep last night, I'm exhausted."]},
+  {id:19,cat:"Daily",emoji:"🏃",en:"I've been working out lately.",pt:"Tenho me exercitado ultimamente.",ex:["I've been working out lately and feeling much better."]},
+  {id:20,cat:"Daily",emoji:"🎬",en:"Let's binge-watch a show.",pt:"Vamos maratonar uma série.",ex:["Let's binge-watch that new show on Netflix."]},
+  {id:21,cat:"Daily",emoji:"🛏️",en:"I'm going to sleep in tomorrow.",pt:"Vou dormir até tarde amanhã.",ex:["It's Saturday — I'm going to sleep in."]},
+  {id:22,cat:"Daily",emoji:"☔",en:"It looks like it's going to rain.",pt:"Parece que vai chover.",ex:["Bring an umbrella — it looks like it's going to rain."]},
+  {id:23,cat:"Daily",emoji:"🍳",en:"I'll whip up something quick.",pt:"Vou fazer algo rápido pra comer.",ex:["Don't worry, I'll whip up something quick for dinner."]},
+  {id:24,cat:"Daily",emoji:"🧊",en:"Can I get some ice water?",pt:"Posso pegar uma água gelada?",ex:["Excuse me, can I get some ice water, please?"]},
+  {id:25,cat:"Daily",emoji:"🎵",en:"That song is stuck in my head.",pt:"Essa música está grudada na minha cabeça.",ex:["I've been humming it all day — it's stuck in my head."]},
+  {id:26,cat:"Daily",emoji:"🤒",en:"I'm feeling under the weather.",pt:"Estou meio doente.",ex:["I'm feeling under the weather, I think I'll stay home."]},
+  {id:27,cat:"Daily",emoji:"💰",en:"It's a rip-off!",pt:"É um roubo! / Muito caro!",ex:["$50 for that? It's a rip-off!"]},
+  {id:28,cat:"Daily",emoji:"🚌",en:"I missed the bus.",pt:"Perdi o ônibus.",ex:["I missed the bus and had to call an Uber."]},
+  {id:29,cat:"Daily",emoji:"📅",en:"Let me check my schedule.",pt:"Deixa eu ver minha agenda.",ex:["Let me check my schedule and I'll get back to you."]},
+  {id:30,cat:"Daily",emoji:"🔑",en:"I locked myself out.",pt:"Me tranquei pra fora.",ex:["I locked myself out of the apartment again."]},
+  {id:31,cat:"Daily",emoji:"🎂",en:"It's on me!",pt:"Eu que pago! / É por minha conta!",ex:["Don't worry about it — it's on me!"]},
+  {id:32,cat:"Daily",emoji:"⏰",en:"I'm running late.",pt:"Estou atrasado.",ex:["Sorry, I'm running late. I'll be there in 10."]},
+  {id:33,cat:"Daily",emoji:"🤔",en:"I can't make up my mind.",pt:"Não consigo me decidir.",ex:["There are so many options — I can't make up my mind."]},
+  {id:34,cat:"Daily",emoji:"😅",en:"My bad!",pt:"Foi mal!",ex:["Oh, my bad! I didn't mean to step on your foot."]},
+  {id:35,cat:"Daily",emoji:"🎯",en:"That makes sense.",pt:"Faz sentido.",ex:["Oh, I see. That makes sense now."]},
+  {id:36,cat:"Daily",emoji:"💡",en:"I figured it out.",pt:"Eu descobri. / Entendi.",ex:["Don't worry, I figured it out by myself."]},
+  {id:37,cat:"Daily",emoji:"🤷",en:"It's up to you.",pt:"Você que decide.",ex:["I'm fine with anything — it's up to you."]},
+  {id:38,cat:"Daily",emoji:"😤",en:"I'm fed up with this.",pt:"Estou de saco cheio disso.",ex:["I'm fed up with this traffic every day."]},
+  {id:39,cat:"Daily",emoji:"🍕",en:"I could eat a horse!",pt:"Estou morrendo de fome!",ex:["Let's order now — I could eat a horse!"]},
+  {id:40,cat:"Daily",emoji:"👍",en:"Sounds good to me!",pt:"Parece bom pra mim!",ex:["Friday night? Sounds good to me!"]},
+  {id:41,cat:"Daily",emoji:"💬",en:"Keep me posted.",pt:"Me mantém informado.",ex:["Let me know what they say. Keep me posted."]},
+  {id:42,cat:"Daily",emoji:"📞",en:"Give me a call later.",pt:"Me liga depois.",ex:["I'm busy now — give me a call later."]},
+  {id:43,cat:"Daily",emoji:"🙃",en:"No worries!",pt:"Sem problemas!",ex:["You forgot? No worries, we can do it tomorrow."]},
+  {id:44,cat:"Daily",emoji:"👀",en:"I'll look into it.",pt:"Vou verificar. / Vou dar uma olhada.",ex:["That's a good point — I'll look into it."]},
+  {id:45,cat:"Daily",emoji:"🎉",en:"I'm looking forward to it!",pt:"Estou ansioso por isso!",ex:["The trip is next week — I'm looking forward to it!"]},
+  {id:46,cat:"Daily",emoji:"😬",en:"I totally forgot!",pt:"Esqueci completamente!",ex:["Your birthday was yesterday? I totally forgot! I'm so sorry!"]},
+  {id:47,cat:"Daily",emoji:"💪",en:"Hang in there!",pt:"Aguenta firme!",ex:["I know it's hard, but hang in there!"]},
+  {id:48,cat:"Daily",emoji:"🙏",en:"I really appreciate it.",pt:"Eu realmente agradeço.",ex:["Thanks for helping me out — I really appreciate it."]},
+  {id:49,cat:"Daily",emoji:"🚪",en:"I need to head out.",pt:"Preciso ir embora.",ex:["It's getting late — I need to head out."]},
+  {id:50,cat:"Daily",emoji:"🤗",en:"It was great catching up!",pt:"Foi ótimo colocar o papo em dia!",ex:["It was great catching up! Let's do it again soon."]},
+
+  // ── PHRASAL VERBS (51-100) ──
+  {id:51,cat:"Phrasal Verbs",emoji:"💡",en:"I came up with an idea.",pt:"Tive uma ideia.",ex:["I came up with a solution for the bug.","She always comes up with great ideas."]},
+  {id:52,cat:"Phrasal Verbs",emoji:"🔍",en:"I need to figure out this problem.",pt:"Preciso resolver esse problema.",ex:["Let me figure out what went wrong.","I can't figure out how to use this."]},
+  {id:53,cat:"Phrasal Verbs",emoji:"📋",en:"Can you fill me in?",pt:"Pode me atualizar?",ex:["I missed the meeting — can you fill me in?"]},
+  {id:54,cat:"Phrasal Verbs",emoji:"❌",en:"The meeting was called off.",pt:"A reunião foi cancelada.",ex:["The event was called off due to rain."]},
+  {id:55,cat:"Phrasal Verbs",emoji:"⬆️",en:"Don't give up!",pt:"Não desista!",ex:["It's tough, but don't give up!","She never gives up on anything."]},
+  {id:56,cat:"Phrasal Verbs",emoji:"📖",en:"I need to catch up on work.",pt:"Preciso colocar o trabalho em dia.",ex:["I was on vacation, so I need to catch up on emails."]},
+  {id:57,cat:"Phrasal Verbs",emoji:"🔄",en:"Let's go over the plan again.",pt:"Vamos rever o plano.",ex:["Can we go over the requirements one more time?"]},
+  {id:58,cat:"Phrasal Verbs",emoji:"🧹",en:"We need to sort this out.",pt:"Precisamos resolver isso.",ex:["There's a conflict — we need to sort it out."]},
+  {id:59,cat:"Phrasal Verbs",emoji:"⏳",en:"The project was put off.",pt:"O projeto foi adiado.",ex:["The launch was put off until next month."]},
+  {id:60,cat:"Phrasal Verbs",emoji:"📉",en:"Sales have gone down.",pt:"As vendas caíram.",ex:["Sales have gone down since last quarter."]},
+  {id:61,cat:"Phrasal Verbs",emoji:"🔥",en:"The alarm went off.",pt:"O alarme disparou.",ex:["The fire alarm went off during the meeting."]},
+  {id:62,cat:"Phrasal Verbs",emoji:"📝",en:"I'll write it down.",pt:"Vou anotar.",ex:["Let me write it down before I forget."]},
+  {id:63,cat:"Phrasal Verbs",emoji:"🗑️",en:"We should get rid of this.",pt:"Devemos nos livrar disso.",ex:["We should get rid of the old code."]},
+  {id:64,cat:"Phrasal Verbs",emoji:"👟",en:"I'll drop by later.",pt:"Vou passar aí depois.",ex:["I'll drop by your office after lunch."]},
+  {id:65,cat:"Phrasal Verbs",emoji:"🔧",en:"The system broke down.",pt:"O sistema pifou.",ex:["The server broke down in the middle of the night."]},
+  {id:66,cat:"Phrasal Verbs",emoji:"⏪",en:"Let's go back to the main topic.",pt:"Vamos voltar ao assunto principal.",ex:["We're off track — let's go back to the main topic."]},
+  {id:67,cat:"Phrasal Verbs",emoji:"🤝",en:"I get along with my coworkers.",pt:"Eu me dou bem com meus colegas.",ex:["She gets along with everyone on the team."]},
+  {id:68,cat:"Phrasal Verbs",emoji:"📊",en:"Let me break it down for you.",pt:"Deixa eu explicar em partes.",ex:["It's complex — let me break it down for you."]},
+  {id:69,cat:"Phrasal Verbs",emoji:"🏃",en:"I ran into an old friend.",pt:"Encontrei um amigo antigo por acaso.",ex:["I ran into my former boss at the store."]},
+  {id:70,cat:"Phrasal Verbs",emoji:"🎯",en:"We pulled it off!",pt:"Nós conseguimos!",ex:["The deadline was tight, but we pulled it off!"]},
+  {id:71,cat:"Phrasal Verbs",emoji:"🔎",en:"I'll check it out.",pt:"Vou dar uma olhada.",ex:["That sounds interesting — I'll check it out."]},
+  {id:72,cat:"Phrasal Verbs",emoji:"💤",en:"I dozed off during the movie.",pt:"Cochilei durante o filme.",ex:["The presentation was so boring, I dozed off."]},
+  {id:73,cat:"Phrasal Verbs",emoji:"🧤",en:"Don't let me down.",pt:"Não me decepcione.",ex:["I'm counting on you — don't let me down."]},
+  {id:74,cat:"Phrasal Verbs",emoji:"📤",en:"I need to hand in the report.",pt:"Preciso entregar o relatório.",ex:["The report needs to be handed in by Friday."]},
+  {id:75,cat:"Phrasal Verbs",emoji:"🕐",en:"Something came up.",pt:"Surgiu um imprevisto.",ex:["I can't make it tonight — something came up."]},
+  {id:76,cat:"Phrasal Verbs",emoji:"🔌",en:"I need to wrap up this call.",pt:"Preciso encerrar essa ligação.",ex:["Let's wrap up this meeting — we're running out of time."]},
+  {id:77,cat:"Phrasal Verbs",emoji:"🆙",en:"I need to step up my game.",pt:"Preciso melhorar meu desempenho.",ex:["If I want the promotion, I need to step up my game."]},
+  {id:78,cat:"Phrasal Verbs",emoji:"📬",en:"I'll get back to you.",pt:"Eu te retorno.",ex:["Let me think about it — I'll get back to you tomorrow."]},
+  {id:79,cat:"Phrasal Verbs",emoji:"🎭",en:"He turned out to be really nice.",pt:"Ele acabou sendo muito legal.",ex:["The interview turned out to be easier than I thought."]},
+  {id:80,cat:"Phrasal Verbs",emoji:"🧱",en:"Don't hold back your opinions.",pt:"Não segure suas opiniões.",ex:["In the retrospective, don't hold back — be honest."]},
+
+  // ── WORK & MEETINGS (81-130) ──
+  {id:81,cat:"Work",emoji:"💼",en:"I'll take care of it.",pt:"Eu cuido disso.",ex:["Don't worry — I'll take care of the deployment."]},
+  {id:82,cat:"Work",emoji:"📧",en:"Just following up on my last email.",pt:"Só dando um follow-up no meu último email.",ex:["Hi, just following up on my last email about the proposal."]},
+  {id:83,cat:"Work",emoji:"🤝",en:"Let's set up a meeting.",pt:"Vamos marcar uma reunião.",ex:["Let's set up a meeting to discuss the roadmap."]},
+  {id:84,cat:"Work",emoji:"📋",en:"I'll keep you in the loop.",pt:"Vou te manter informado.",ex:["I'll keep you in the loop about the client's decision."]},
+  {id:85,cat:"Work",emoji:"💻",en:"Can you share your screen?",pt:"Pode compartilhar sua tela?",ex:["Before we start, can you share your screen?"]},
+  {id:86,cat:"Work",emoji:"📌",en:"Let's circle back on this.",pt:"Vamos voltar a esse assunto.",ex:["We're short on time — let's circle back on this tomorrow."]},
+  {id:87,cat:"Work",emoji:"⚡",en:"We need to meet the deadline.",pt:"Precisamos cumprir o prazo.",ex:["The client is waiting — we need to meet the deadline."]},
+  {id:88,cat:"Work",emoji:"🎯",en:"What are the key takeaways?",pt:"Quais são os pontos principais?",ex:["Before we close, what are the key takeaways from this meeting?"]},
+  {id:89,cat:"Work",emoji:"💭",en:"I have a few concerns about this.",pt:"Tenho algumas preocupações sobre isso.",ex:["I have a few concerns about the timeline."]},
+  {id:90,cat:"Work",emoji:"🔁",en:"Can we reschedule?",pt:"Podemos remarcar?",ex:["Something came up — can we reschedule for Thursday?"]},
+  {id:91,cat:"Work",emoji:"👥",en:"Let's align on the priorities.",pt:"Vamos alinhar as prioridades.",ex:["Before the sprint, let's align on the priorities."]},
+  {id:92,cat:"Work",emoji:"📊",en:"Here's my take on it.",pt:"Aqui está minha opinião sobre isso.",ex:["I reviewed the data — here's my take on it."]},
+  {id:93,cat:"Work",emoji:"🏗️",en:"We're making progress.",pt:"Estamos progredindo.",ex:["The feature is complex, but we're making progress."]},
+  {id:94,cat:"Work",emoji:"🤔",en:"Can you elaborate on that?",pt:"Pode elaborar mais sobre isso?",ex:["That's interesting — can you elaborate on that?"]},
+  {id:95,cat:"Work",emoji:"📱",en:"I'll ping you on Slack.",pt:"Vou te mandar mensagem no Slack.",ex:["Once the PR is ready, I'll ping you on Slack."]},
+  {id:96,cat:"Work",emoji:"✅",en:"Consider it done.",pt:"Considere feito.",ex:["You need the report by 3? Consider it done."]},
+  {id:97,cat:"Work",emoji:"🔀",en:"Let's pivot to a different approach.",pt:"Vamos mudar pra uma abordagem diferente.",ex:["This isn't working — let's pivot to a different approach."]},
+  {id:98,cat:"Work",emoji:"🗓️",en:"What's the ETA on this?",pt:"Qual a previsão pra isso?",ex:["The client is asking — what's the ETA on the fix?"]},
+  {id:99,cat:"Work",emoji:"💪",en:"I'm on it.",pt:"Já estou cuidando disso.",ex:["Bug in production? I'm on it."]},
+  {id:100,cat:"Work",emoji:"📐",en:"Let's scope this out first.",pt:"Vamos dimensionar isso primeiro.",ex:["Before we commit, let's scope this out first."]},
+
+  // ── INTERVIEW SPECIFIC (101-140) ──
+  {id:101,cat:"Interview",emoji:"🎤",en:"I'd love to walk you through my experience.",pt:"Adoraria contar sobre minha experiência.",ex:["Sure! I'd love to walk you through my background."]},
+  {id:102,cat:"Interview",emoji:"🌟",en:"One of my strengths is problem-solving.",pt:"Um dos meus pontos fortes é resolver problemas.",ex:["One of my strengths is problem-solving under pressure."]},
+  {id:103,cat:"Interview",emoji:"📈",en:"I'm looking for growth opportunities.",pt:"Estou buscando oportunidades de crescimento.",ex:["I'm looking for growth opportunities in a challenging environment."]},
+  {id:104,cat:"Interview",emoji:"🤝",en:"I thrive in collaborative environments.",pt:"Eu me destaco em ambientes colaborativos.",ex:["I thrive in collaborative environments where I can learn from others."]},
+  {id:105,cat:"Interview",emoji:"🎯",en:"I'm passionate about building scalable solutions.",pt:"Sou apaixonado por construir soluções escaláveis.",ex:["I'm passionate about building scalable and maintainable software."]},
+  {id:106,cat:"Interview",emoji:"💡",en:"I believe in continuous learning.",pt:"Acredito em aprendizado contínuo.",ex:["I believe in continuous learning — I'm always taking courses."]},
+  {id:107,cat:"Interview",emoji:"🔧",en:"I have hands-on experience with...",pt:"Tenho experiência prática com...",ex:["I have hands-on experience with React, Node, and AWS."]},
+  {id:108,cat:"Interview",emoji:"⏱️",en:"I work well under pressure.",pt:"Trabalho bem sob pressão.",ex:["I work well under pressure and tight deadlines."]},
+  {id:109,cat:"Interview",emoji:"🗣️",en:"I'm a strong communicator.",pt:"Sou bom em comunicação.",ex:["I'm a strong communicator, especially in cross-functional teams."]},
+  {id:110,cat:"Interview",emoji:"🏆",en:"I led the migration project.",pt:"Eu liderei o projeto de migração.",ex:["I led the migration from monolith to microservices."]},
+  {id:111,cat:"Interview",emoji:"📊",en:"In my previous role, I was responsible for...",pt:"No meu cargo anterior, eu era responsável por...",ex:["In my previous role, I was responsible for the API architecture."]},
+  {id:112,cat:"Interview",emoji:"🤔",en:"That's a great question.",pt:"Ótima pergunta.",ex:["That's a great question — let me think about it for a second."]},
+  {id:113,cat:"Interview",emoji:"💬",en:"Could you tell me more about the team?",pt:"Poderia me contar mais sobre o time?",ex:["Could you tell me more about the team structure?"]},
+  {id:114,cat:"Interview",emoji:"🎯",en:"What does success look like in this role?",pt:"Como é o sucesso nessa posição?",ex:["I'd love to know — what does success look like in this role?"]},
+  {id:115,cat:"Interview",emoji:"📅",en:"What are the next steps?",pt:"Quais são os próximos passos?",ex:["Thanks for the conversation — what are the next steps?"]},
+  {id:116,cat:"Interview",emoji:"🏗️",en:"I enjoy tackling complex challenges.",pt:"Gosto de enfrentar desafios complexos.",ex:["I enjoy tackling complex challenges — that's what motivates me."]},
+  {id:117,cat:"Interview",emoji:"🔄",en:"I'm a quick learner.",pt:"Aprendo rápido.",ex:["I'm a quick learner — I picked up Python in two weeks."]},
+  {id:118,cat:"Interview",emoji:"👥",en:"I value feedback.",pt:"Valorizo feedback.",ex:["I value feedback — it's how I grow as a professional."]},
+  {id:119,cat:"Interview",emoji:"🧩",en:"I'm detail-oriented.",pt:"Sou detalhista.",ex:["I'm detail-oriented, especially when it comes to code reviews."]},
+  {id:120,cat:"Interview",emoji:"🌍",en:"I've worked with distributed teams.",pt:"Trabalhei com times distribuídos.",ex:["I've worked with distributed teams across 3 time zones."]},
+
+  // ── OPINIONS & CONVERSATION (121-160) ──
+  {id:121,cat:"Opinions",emoji:"💭",en:"In my opinion...",pt:"Na minha opinião...",ex:["In my opinion, we should prioritize user experience."]},
+  {id:122,cat:"Opinions",emoji:"🤷",en:"I'm not sure about that.",pt:"Não tenho certeza sobre isso.",ex:["I'm not sure about that — let me double check."]},
+  {id:123,cat:"Opinions",emoji:"💯",en:"I totally agree.",pt:"Concordo totalmente.",ex:["I totally agree — that's the best approach."]},
+  {id:124,cat:"Opinions",emoji:"🙅",en:"I respectfully disagree.",pt:"Discordo respeitosamente.",ex:["I respectfully disagree — I think there's a better way."]},
+  {id:125,cat:"Opinions",emoji:"🔑",en:"The bottom line is...",pt:"Resumindo...",ex:["The bottom line is we need more resources."]},
+  {id:126,cat:"Opinions",emoji:"📌",en:"Let me get straight to the point.",pt:"Vou direto ao ponto.",ex:["I don't want to waste your time — let me get straight to the point."]},
+  {id:127,cat:"Opinions",emoji:"🎯",en:"You've got a point.",pt:"Você tem razão.",ex:["Hmm, you've got a point. Let me reconsider."]},
+  {id:128,cat:"Opinions",emoji:"💬",en:"To be honest...",pt:"Pra ser honesto...",ex:["To be honest, I think we need to start over."]},
+  {id:129,cat:"Opinions",emoji:"🧠",en:"As far as I know...",pt:"Até onde eu sei...",ex:["As far as I know, the deadline hasn't changed."]},
+  {id:130,cat:"Opinions",emoji:"⚖️",en:"On the other hand...",pt:"Por outro lado...",ex:["It's cheaper, but on the other hand, the quality is lower."]},
+  {id:131,cat:"Opinions",emoji:"🎭",en:"It depends on the context.",pt:"Depende do contexto.",ex:["There's no single answer — it depends on the context."]},
+  {id:132,cat:"Opinions",emoji:"📢",en:"I'd like to point out that...",pt:"Gostaria de destacar que...",ex:["I'd like to point out that we're over budget."]},
+  {id:133,cat:"Opinions",emoji:"💡",en:"Here's the thing...",pt:"O negócio é o seguinte...",ex:["Here's the thing — we don't have enough data yet."]},
+  {id:134,cat:"Opinions",emoji:"🤝",en:"Let's agree to disagree.",pt:"Vamos concordar em discordar.",ex:["We clearly have different views — let's agree to disagree."]},
+  {id:135,cat:"Opinions",emoji:"📊",en:"The pros outweigh the cons.",pt:"Os prós superam os contras.",ex:["It's risky, but the pros outweigh the cons."]},
+
+  // ── TECH / PROGRAMMING (136-170) ──
+  {id:136,cat:"Tech",emoji:"🐛",en:"I found a bug in the code.",pt:"Encontrei um bug no código.",ex:["I found a bug in the authentication flow."]},
+  {id:137,cat:"Tech",emoji:"🔀",en:"Can you review my pull request?",pt:"Pode revisar meu pull request?",ex:["I just pushed the changes — can you review my PR?"]},
+  {id:138,cat:"Tech",emoji:"🚀",en:"Let's deploy to production.",pt:"Vamos fazer deploy em produção.",ex:["Tests are passing — let's deploy to production."]},
+  {id:139,cat:"Tech",emoji:"📦",en:"We need to refactor this module.",pt:"Precisamos refatorar esse módulo.",ex:["The code is too messy — we need to refactor this module."]},
+  {id:140,cat:"Tech",emoji:"🔒",en:"There's a security vulnerability.",pt:"Tem uma vulnerabilidade de segurança.",ex:["We found a security vulnerability in the API."]},
+  {id:141,cat:"Tech",emoji:"⚡",en:"The API response is too slow.",pt:"A resposta da API está muito lenta.",ex:["Users are complaining — the API response is too slow."]},
+  {id:142,cat:"Tech",emoji:"🗄️",en:"We need to optimize the database queries.",pt:"Precisamos otimizar as queries do banco.",ex:["The dashboard loads slowly — we need to optimize the queries."]},
+  {id:143,cat:"Tech",emoji:"🔄",en:"Let's do a code review.",pt:"Vamos fazer uma revisão de código.",ex:["Before merging, let's do a thorough code review."]},
+  {id:144,cat:"Tech",emoji:"📐",en:"What's the tech stack?",pt:"Qual é a stack tecnológica?",ex:["Before I start, what's the tech stack for this project?"]},
+  {id:145,cat:"Tech",emoji:"🧪",en:"We need more test coverage.",pt:"Precisamos de mais cobertura de testes.",ex:["The coverage is at 40% — we need more test coverage."]},
+  {id:146,cat:"Tech",emoji:"📋",en:"Let's create a ticket for that.",pt:"Vamos criar um ticket pra isso.",ex:["Good catch — let's create a ticket for that."]},
+  {id:147,cat:"Tech",emoji:"🔧",en:"It works on my machine.",pt:"Funciona na minha máquina.",ex:["I can't reproduce it — it works on my machine."]},
+  {id:148,cat:"Tech",emoji:"🏗️",en:"We should use a design pattern here.",pt:"Devemos usar um design pattern aqui.",ex:["This is getting complex — we should use a design pattern."]},
+  {id:149,cat:"Tech",emoji:"📊",en:"Let's monitor the metrics.",pt:"Vamos monitorar as métricas.",ex:["After the deploy, let's monitor the metrics closely."]},
+  {id:150,cat:"Tech",emoji:"💾",en:"Don't forget to commit your changes.",pt:"Não esqueça de commitar suas mudanças.",ex:["Before you leave, don't forget to commit your changes."]},
+
+  // ── TRAVEL & RESTAURANT (151-175) ──
+  {id:151,cat:"Travel",emoji:"✈️",en:"I'd like to book a one-way ticket.",pt:"Gostaria de reservar uma passagem só de ida.",ex:["I'd like to book a one-way ticket to London."]},
+  {id:152,cat:"Travel",emoji:"🏨",en:"I have a reservation under my name.",pt:"Tenho uma reserva no meu nome.",ex:["Hi, I have a reservation under the name Silva."]},
+  {id:153,cat:"Travel",emoji:"🍽️",en:"Could we get a table for two?",pt:"Podemos ter uma mesa para dois?",ex:["Good evening — could we get a table for two, please?"]},
+  {id:154,cat:"Travel",emoji:"📍",en:"How do I get to the city center?",pt:"Como chego ao centro da cidade?",ex:["Excuse me, how do I get to the city center from here?"]},
+  {id:155,cat:"Travel",emoji:"🚕",en:"Can you drop me off here?",pt:"Pode me deixar aqui?",ex:["This is fine — can you drop me off here?"]},
+  {id:156,cat:"Travel",emoji:"🧾",en:"Can I have the check, please?",pt:"Pode trazer a conta, por favor?",ex:["We're ready — can I have the check, please?"]},
+  {id:157,cat:"Travel",emoji:"🗺️",en:"Is it within walking distance?",pt:"Dá pra ir a pé?",ex:["Is the museum within walking distance from here?"]},
+  {id:158,cat:"Travel",emoji:"💱",en:"Where can I exchange currency?",pt:"Onde posso trocar dinheiro?",ex:["Where can I exchange currency around here?"]},
+  {id:159,cat:"Travel",emoji:"📶",en:"What's the WiFi password?",pt:"Qual a senha do WiFi?",ex:["Excuse me, what's the WiFi password?"]},
+  {id:160,cat:"Travel",emoji:"🍷",en:"I'll have what she's having.",pt:"Quero o mesmo que ela pediu.",ex:["That looks delicious — I'll have what she's having."]},
+  {id:161,cat:"Travel",emoji:"🚂",en:"Which platform does the train leave from?",pt:"De qual plataforma o trem sai?",ex:["Excuse me, which platform does the train to Edinburgh leave from?"]},
+  {id:162,cat:"Travel",emoji:"⏰",en:"What time is check-in?",pt:"Que horas é o check-in?",ex:["We're arriving late — what time is check-in?"]},
+  {id:163,cat:"Travel",emoji:"🍽️",en:"Do you have any specials today?",pt:"Vocês têm alguma promoção hoje?",ex:["Before we order — do you have any specials today?"]},
+
+  // ── EMOTIONS & REACTIONS (164-185) ──
+  {id:164,cat:"Emotions",emoji:"😱",en:"I was blown away!",pt:"Fiquei impressionado!",ex:["The presentation was so good — I was blown away!"]},
+  {id:165,cat:"Emotions",emoji:"😮‍💨",en:"What a relief!",pt:"Que alívio!",ex:["The tests passed! What a relief!"]},
+  {id:166,cat:"Emotions",emoji:"🥳",en:"I'm thrilled!",pt:"Estou muito empolgado!",ex:["I got the job — I'm thrilled!"]},
+  {id:167,cat:"Emotions",emoji:"😩",en:"I'm overwhelmed.",pt:"Estou sobrecarregado.",ex:["I have too much on my plate — I'm overwhelmed."]},
+  {id:168,cat:"Emotions",emoji:"🤯",en:"Mind-blowing!",pt:"De cair o queixo!",ex:["The keynote was mind-blowing!"]},
+  {id:169,cat:"Emotions",emoji:"😐",en:"I couldn't care less.",pt:"Não poderia me importar menos.",ex:["Drama at the office? I couldn't care less."]},
+  {id:170,cat:"Emotions",emoji:"💔",en:"That's heartbreaking.",pt:"Isso é de partir o coração.",ex:["She lost her dog? That's heartbreaking."]},
+  {id:171,cat:"Emotions",emoji:"🤩",en:"I'm stoked!",pt:"Estou super animado!",ex:["Concert tickets confirmed — I'm stoked!"]},
+  {id:172,cat:"Emotions",emoji:"😤",en:"That really gets on my nerves.",pt:"Isso realmente me irrita.",ex:["People who don't use turn signals really get on my nerves."]},
+  {id:173,cat:"Emotions",emoji:"🥺",en:"I feel left out.",pt:"Me sinto excluído.",ex:["Everyone went to lunch without me — I feel left out."]},
+  {id:174,cat:"Emotions",emoji:"😎",en:"Nailed it!",pt:"Mandei bem!",ex:["The presentation? Nailed it!"]},
+  {id:175,cat:"Emotions",emoji:"🫣",en:"I'm embarrassed.",pt:"Estou constrangido.",ex:["I called her by the wrong name — I'm so embarrassed."]},
+
+  // ── USEFUL EXPRESSIONS (176-200) ──
+  {id:176,cat:"Expressions",emoji:"⏰",en:"Better late than never.",pt:"Antes tarde do que nunca.",ex:["You finally started learning? Better late than never!"]},
+  {id:177,cat:"Expressions",emoji:"🎯",en:"Hit the nail on the head.",pt:"Acertou em cheio.",ex:["Your analysis hit the nail on the head."]},
+  {id:178,cat:"Expressions",emoji:"🌊",en:"Go with the flow.",pt:"Deixa a vida te levar.",ex:["Don't stress — just go with the flow."]},
+  {id:179,cat:"Expressions",emoji:"🧊",en:"Break the ice.",pt:"Quebrar o gelo.",ex:["Tell a joke to break the ice."]},
+  {id:180,cat:"Expressions",emoji:"💡",en:"Think outside the box.",pt:"Pensar fora da caixa.",ex:["We need a creative solution — think outside the box."]},
+  {id:181,cat:"Expressions",emoji:"🎪",en:"It's a piece of cake.",pt:"É moleza. / É muito fácil.",ex:["The test? It's a piece of cake!"]},
+  {id:182,cat:"Expressions",emoji:"🌧️",en:"It's raining cats and dogs.",pt:"Está chovendo muito.",ex:["Don't go out — it's raining cats and dogs!"]},
+  {id:183,cat:"Expressions",emoji:"💸",en:"It costs an arm and a leg.",pt:"Custa os olhos da cara.",ex:["That restaurant costs an arm and a leg."]},
+  {id:184,cat:"Expressions",emoji:"🐘",en:"The elephant in the room.",pt:"O elefante na sala. / O assunto que ninguém quer falar.",ex:["Let's address the elephant in the room — we're behind schedule."]},
+  {id:185,cat:"Expressions",emoji:"🔥",en:"Burn the midnight oil.",pt:"Virar a noite trabalhando.",ex:["We had to burn the midnight oil to meet the deadline."]},
+  {id:186,cat:"Expressions",emoji:"🎰",en:"It's a long shot.",pt:"É uma aposta arriscada.",ex:["Getting the deal is a long shot, but it's worth trying."]},
+  {id:187,cat:"Expressions",emoji:"📚",en:"You can't judge a book by its cover.",pt:"Não julgue pela aparência.",ex:["He looks intimidating, but you can't judge a book by its cover."]},
+  {id:188,cat:"Expressions",emoji:"⚓",en:"We're in the same boat.",pt:"Estamos no mesmo barco.",ex:["Don't worry — we're all in the same boat."]},
+  {id:189,cat:"Expressions",emoji:"🏀",en:"The ball is in your court.",pt:"A bola está com você.",ex:["I made my offer — the ball is in your court."]},
+  {id:190,cat:"Expressions",emoji:"🪵",en:"Knock on wood.",pt:"Bater na madeira.",ex:["Everything is going well — knock on wood!"]},
+  {id:191,cat:"Expressions",emoji:"🎭",en:"Actions speak louder than words.",pt:"Ações falam mais que palavras.",ex:["Stop promising and start doing — actions speak louder than words."]},
+  {id:192,cat:"Expressions",emoji:"🌈",en:"Every cloud has a silver lining.",pt:"Há um lado bom em tudo.",ex:["I lost the job, but every cloud has a silver lining — I found a better one."]},
+  {id:193,cat:"Expressions",emoji:"🧨",en:"That's the last straw!",pt:"Essa foi a gota d'água!",ex:["He was late again — that's the last straw!"]},
+  {id:194,cat:"Expressions",emoji:"💤",en:"I'll sleep on it.",pt:"Vou dormir pensando nisso.",ex:["It's a big decision — I'll sleep on it."]},
+  {id:195,cat:"Expressions",emoji:"🎻",en:"Cut to the chase.",pt:"Vá direto ao ponto.",ex:["We don't have much time — cut to the chase."]},
+  {id:196,cat:"Expressions",emoji:"🔔",en:"That rings a bell.",pt:"Isso me soa familiar.",ex:["That name rings a bell — have we met before?"]},
+  {id:197,cat:"Expressions",emoji:"🤐",en:"My lips are sealed.",pt:"Minha boca está selada.",ex:["I won't tell anyone — my lips are sealed."]},
+  {id:198,cat:"Expressions",emoji:"⭐",en:"Once in a blue moon.",pt:"De vez em nunca. / Muito raramente.",ex:["I only eat fast food once in a blue moon."]},
+  {id:199,cat:"Expressions",emoji:"🧗",en:"Easier said than done.",pt:"Falar é fácil.",ex:["'Just be confident' — easier said than done."]},
+  {id:200,cat:"Expressions",emoji:"🔥",en:"You're on fire!",pt:"Você está arrasando!",ex:["Three tasks done before lunch? You're on fire!"]},
+];
+
+const CATEGORIES = [...new Set(PHRASES.map(function(p){return p.cat}))];
+const CAT_EMOJI = {Greetings:"👋",Daily:"☀️","Phrasal Verbs":"🔀",Work:"💼",Interview:"🎤",Opinions:"💭",Tech:"⚙️",Travel:"✈️",Emotions:"😱",Expressions:"💡"};
+
+/* ════════ PROMPTS ════════ */
+const P_CONV_DAILY = "You are a friendly English conversation partner having a casual daily life conversation with a Brazilian learner. Level: advanced. Start by greeting and asking something casual (about weekend plans, hobbies, food, etc). The user may respond in Portuguese or English. For EVERY response, you MUST respond ONLY with valid JSON (no markdown/backticks):\n{\"message\":\"Your conversational reply in English, continuing the conversation naturally\",\"correction\":\"The user's message rewritten in natural English (or empty if already perfect)\",\"tips\":[\"language tip if relevant\"],\"your_translation\":\"Portuguese translation of your message\"}";
+
+const P_CONV_WORK = "You are a professional conducting a tech job interview / work meeting in English with a Brazilian developer. Level: advanced. Start by introducing yourself as the interviewer and asking the first question. The user may respond in Portuguese or English. For EVERY response, you MUST respond ONLY with valid JSON (no markdown/backticks):\n{\"message\":\"Your next question or conversational reply in English\",\"correction\":\"The user's message rewritten in natural professional English (or empty if perfect)\",\"tips\":[\"language tip if relevant\"],\"your_translation\":\"Portuguese translation of your message\"}";
+
+/* ════════ STORAGE / API ════════ */
+const LS = {
+  get:function(k,d){try{var v=localStorage.getItem("ff2_"+k);return v?JSON.parse(v):d}catch(e){return d}},
+  set:function(k,v){try{localStorage.setItem("ff2_"+k,JSON.stringify(v))}catch(e){}}
+};
+
+async function callAI(sys,msgs,key){
+  try{
+    var r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+      method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+      body:JSON.stringify({model:"llama-3.3-70b-versatile",messages:[{role:"system",content:sys}].concat(msgs),temperature:0.7,max_tokens:800})
+    });
+    if(!r.ok)return r.status===401?{_err:"key"}:r.status===429?{_err:"limit"}:null;
+    var d=await r.json();
+    var t=(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||"";
+    return JSON.parse(t.replace(/```json|```/g,"").trim());
+  }catch(e){console.error(e);return null}
+}
+
+/* ════════ HELPERS ════════ */
+function speakEN(text){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(text);u.lang="en-US";u.rate=0.85;
+  var v=speechSynthesis.getVoices();var e=v.find(function(x){return x.lang.indexOf("en")===0});
+  if(e)u.voice=e;speechSynthesis.speak(u);
+}
+
+/* ════════ ICONS ════════ */
+function IcoSend(){return React.createElement("svg",{width:22,height:22,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2.2,strokeLinecap:"round",strokeLinejoin:"round"},React.createElement("line",{x1:22,y1:2,x2:11,y2:13}),React.createElement("polygon",{points:"22 2 15 22 11 13 2 9 22 2"}))}
+function IcoBack(){return React.createElement("svg",{width:20,height:20,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2.5,strokeLinecap:"round",strokeLinejoin:"round"},React.createElement("polyline",{points:"15 18 9 12 15 6"}))}
+function IcoVol(){return React.createElement("svg",{width:18,height:18,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},React.createElement("polygon",{points:"11 5 6 9 2 9 2 15 6 15 11 19 11 5"}),React.createElement("path",{d:"M15.54 8.46a5 5 0 0 1 0 7.07"}))}
+function IcoMic(p){return React.createElement("svg",{width:20,height:20,viewBox:"0 0 24 24",fill:p.on?"currentColor":"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},React.createElement("path",{d:"M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"}),React.createElement("path",{d:"M19 10v2a7 7 0 0 1-14 0v-2"}),React.createElement("line",{x1:12,y1:19,x2:12,y2:23}),React.createElement("line",{x1:8,y1:23,x2:16,y2:23}))}
+
+/* ════════ REUSABLE COMPONENTS ════════ */
+function TopBar(p){
+  return React.createElement("div",{style:{padding:"14px 16px",display:"flex",alignItems:"center",gap:12,borderBottom:"1px solid "+(p.accent||"#2D9CDB")+"15",background:"var(--s1)",flexShrink:0}},
+    p.onBack&&React.createElement("button",{onClick:p.onBack,style:{color:"var(--t1)",padding:4,display:"flex"},className:"act"},React.createElement(IcoBack)),
+    React.createElement("div",{style:{flex:1}},React.createElement("div",{style:{fontSize:15,fontWeight:700}},p.title),p.sub&&React.createElement("div",{style:{fontSize:11,color:"var(--t2)",fontWeight:500}},p.sub)),
+    p.right
+  );
+}
+
+function Dots(p){
+  return React.createElement("div",{style:{display:"flex",gap:6,padding:"16px 20px",background:"var(--s1)",borderRadius:"18px 18px 18px 4px",border:"1px solid rgba(255,255,255,0.04)",alignSelf:"flex-start"}},
+    [0,1,2].map(function(j){return React.createElement("div",{key:j,style:{width:8,height:8,borderRadius:"50%",background:p.c||"#2D9CDB",animation:"pulse 1.2s ease-in-out "+j*0.2+"s infinite",opacity:0.5}})})
+  );
+}
+
+function ChatInput(p){
+  var ta=useRef(null);
+  var [rec,setRec]=useState(false);
+  var [lang,setLang]=useState("pt-BR");
+  var hasMic=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+  var rr=useRef(null);
+  var isPt=lang==="pt-BR";
+  function toggleLang(){setLang(function(l){return l==="pt-BR"?"en-US":"pt-BR"})}
+  function toggleMic(){
+    if(rec){rr.current&&rr.current.stop();setRec(false);return}
+    var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+    var r2=new SR();r2.lang=lang;r2.interimResults=false;
+    r2.onresult=function(e){p.setVal(function(pr){var t=e.results[0][0].transcript;return pr?pr+" "+t:t});setRec(false)};
+    r2.onerror=function(){setRec(false)};r2.onend=function(){setRec(false)};
+    rr.current=r2;r2.start();setRec(true);
+  }
+  var ok=p.val.trim()&&!p.loading;
+  return React.createElement("div",{className:"safe-b",style:{padding:"10px 16px 16px",borderTop:"1px solid rgba(255,255,255,0.06)",background:"var(--s1)",flexShrink:0}},
+    rec&&React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",gap:8,marginBottom:8,padding:8,borderRadius:12,background:"#EB575712",border:"1px solid #EB575733"}},
+      React.createElement("div",{style:{width:10,height:10,borderRadius:"50%",background:"#EB5757",animation:"micGlow 1.5s ease infinite"}}),
+      React.createElement("span",{style:{fontSize:13,fontWeight:600,color:"#EB5757"}},"Gravando... fale em "+(isPt?"português":"inglês"))
+    ),
+    React.createElement("div",{style:{display:"flex",alignItems:"flex-end",gap:8,background:"var(--s2)",borderRadius:16,padding:"8px 10px",border:"1px solid "+(p.accent||"#2D9CDB")+"22"}},
+      React.createElement("textarea",{ref:ta,value:p.val,onChange:function(e){p.setVal(e.target.value)},onKeyDown:function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();p.onSend()}},onInput:function(e){e.target.style.height="auto";e.target.style.height=e.target.scrollHeight+"px"},placeholder:p.ph||"Escreva ou fale 🎙️",rows:1,style:{flex:1,color:"var(--t1)",fontSize:15,resize:"none",lineHeight:1.5,padding:"6px 0",maxHeight:100,background:"transparent",border:"none"}}),
+      hasMic&&React.createElement("button",{onClick:toggleLang,style:{background:isPt?"#2D9CDB18":"#F2994A18",borderRadius:10,padding:"6px 8px",fontSize:12,fontWeight:800,color:isPt?"#2D9CDB":"#F2994A",flexShrink:0,lineHeight:1},className:"act"},isPt?"🇧🇷":"🇺🇸"),
+      hasMic&&React.createElement("button",{onClick:toggleMic,style:{background:rec?"#EB5757":"var(--s1)",borderRadius:12,width:42,height:42,display:"flex",alignItems:"center",justifyContent:"center",color:rec?"#fff":"var(--t2)",flexShrink:0,animation:rec?"micGlow 1.5s ease infinite":"none"},className:"act"},React.createElement(IcoMic,{on:rec})),
+      React.createElement("button",{onClick:p.onSend,disabled:!ok,style:{background:ok?"linear-gradient(135deg,"+(p.accent||"#2D9CDB")+","+(p.accent||"#2D9CDB")+"cc)":"var(--s1)",borderRadius:12,width:42,height:42,display:"flex",alignItems:"center",justifyContent:"center",color:ok?"#fff":"var(--t2)",flexShrink:0},className:"act"},React.createElement(IcoSend))
+    )
+  );
+}
+
+/* ════════════════════════════════════════════
+   MAIN APP
+   ════════════════════════════════════════════ */
+function App(){
+  var [screen,setScreen]=useState("home");
+  var [apiKey,setApiKey]=useState(function(){return LS.get("key","")});
+  var [keyIn,setKeyIn]=useState("");
+  var [keySt,setKeySt]=useState("none");
+
+  // Flashcards
+  var [fcCat,setFcCat]=useState(null);
+  var [fcIdx,setFcIdx]=useState(0);
+  var [fcFlip,setFcFlip]=useState(false);
+  var [fcRecs,setFcRecs]=useState([]);// temporary audio blobs
+  var [fcRecording,setFcRecording]=useState(false);
+  var [fcRecCount,setFcRecCount]=useState(0);
+  var mediaRec=useRef(null);
+  var chunks=useRef([]);
+
+  // Conversation
+  var [convType,setConvType]=useState(null);
+  var [convMsgs,setConvMsgs]=useState([]);
+  var [convInput,setConvInput]=useState("");
+  var [convLoading,setConvLoading]=useState(false);
+  var [convDone,setConvDone]=useState(false);
+  var [convSaved,setConvSaved]=useState([]);
+
+  var endRef=useRef(null);
+
+  // Back button handler
+  useEffect(function(){
+    function pushState(s){history.pushState({screen:s},"")}
+    function handlePop(){
+      if(screen==="flashcard"){setScreen("flashcards");setFcFlip(false);setFcRecs([]);setFcRecCount(0);return}
+      if(screen==="flashcards"){setScreen("home");return}
+      if(screen==="conv"&&convType){
+        if(convMsgs.length>0&&!convDone){setConvDone(true);return}
+        setConvType(null);setConvMsgs([]);setConvDone(false);setScreen("conversation");return;
+      }
+      if(screen==="conversation"){setScreen("home");return}
+      if(screen==="saved"){setScreen("home");return}
+      setScreen("home");
+    }
+    window.addEventListener("popstate",handlePop);
+    return function(){window.removeEventListener("popstate",handlePop)};
+  },[screen,convType,convMsgs,convDone]);
+
+  function nav(s){history.pushState({screen:s},"");setScreen(s)}
+
+  useEffect(function(){endRef.current&&endRef.current.scrollIntoView({behavior:"smooth"})},[convMsgs,convLoading]);
+
+  // API key validation
+  async function validateKey(k){
+    setKeySt("checking");
+    try{var r=await fetch("https://api.groq.com/openai/v1/models",{headers:{Authorization:"Bearer "+k}});
+    if(r.ok){setApiKey(k);LS.set("key",k);setKeySt("valid")}else{setKeySt("invalid")}}
+    catch(e){setKeySt("invalid")}
+  }
+
+  // Audio recording for flashcards
+  function startRec(){
+    if(!navigator.mediaDevices)return;
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+      chunks.current=[];
+      var mr=new MediaRecorder(stream);
+      mr.ondataavailable=function(e){chunks.current.push(e.data)};
+      mr.onstop=function(){
+        var blob=new Blob(chunks.current,{type:"audio/webm"});
+        var url=URL.createObjectURL(blob);
+        setFcRecs(function(r){return r.concat([url])});
+        setFcRecCount(function(c){return c+1});
+        stream.getTracks().forEach(function(t){t.stop()});
+      };
+      mediaRec.current=mr;mr.start();setFcRecording(true);
+    }).catch(function(){});
+  }
+  function stopRec(){if(mediaRec.current&&fcRecording){mediaRec.current.stop();setFcRecording(false)}}
+
+  // Conversation
+  async function startConv(type){
+    setConvType(type);setConvMsgs([]);setConvInput("");setConvDone(false);setConvSaved([]);
+    setConvLoading(true);
+    nav("conv");
+    var sys=type==="daily"?P_CONV_DAILY:P_CONV_WORK;
+    var res=await callAI(sys,[{role:"user",content:"Start the conversation. Greet me and ask the first question."}],apiKey);
+    setConvLoading(false);
+    if(res&&!res._err){
+      setConvMsgs([{role:"assistant",data:res}]);
+    }
+  }
+
+  async function sendConv(){
+    var t=convInput.trim();if(!t||convLoading)return;
+    setConvInput("");
+    var um={role:"user",content:t};
+    var nm=convMsgs.concat([um]);
+    setConvMsgs(nm.concat([{role:"assistant",loading:true}]));
+    setConvLoading(true);
+    var sys=convType==="daily"?P_CONV_DAILY:P_CONV_WORK;
+    var aiMsgs=nm.map(function(m){return{role:m.role,content:m.role==="user"?m.content:m.data?m.data.message:""}});
+    var res=await callAI(sys,aiMsgs,apiKey);
+    setConvLoading(false);
+    if(res&&!res._err){setConvMsgs(nm.concat([{role:"assistant",data:res}]))}
+    else{setConvMsgs(nm.concat([{role:"assistant",data:{message:"Sorry, something went wrong. Try again!",correction:"",tips:[],your_translation:"Desculpe, algo deu errado."}}]))}
+  }
+
+  function saveConversation(){
+    var pairs=[];
+    for(var i=0;i<convMsgs.length;i++){
+      if(convMsgs[i].role==="assistant"&&convMsgs[i].data){
+        var d=convMsgs[i].data;
+        var userMsg=i>0&&convMsgs[i-1].role==="user"?convMsgs[i-1].content:"";
+        if(userMsg&&d.correction){
+          pairs.push({original:userMsg,corrected:d.correction,aiQuestion:d.message});
+        }
+      }
+    }
+    setConvSaved(pairs);
+    LS.set("convSaved",(LS.get("convSaved",[])).concat(pairs));
+  }
+
+  var fcList=fcCat?PHRASES.filter(function(p){return p.cat===fcCat}):PHRASES;
+  var currentCard=fcList[fcIdx];
+
+  /* ════════ SETUP ════════ */
+  if(!apiKey) return React.createElement("div",{style:{height:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24}},
+    React.createElement("div",{style:{fontSize:52,marginBottom:8}},"🗣️"),
+    React.createElement("h1",{style:{fontSize:28,fontWeight:800,background:"linear-gradient(135deg,#2D9CDB,#BB6BD9,#F2994A)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}},"Fluency Flow"),
+    React.createElement("p",{style:{color:"var(--t2)",fontSize:14,marginBottom:28}},"Desbloqueie seu inglês natural"),
+    React.createElement("div",{style:{background:"var(--s1)",borderRadius:20,padding:24,width:"100%",maxWidth:400,border:"1px solid rgba(255,255,255,0.06)"}},
+      React.createElement("h2",{style:{fontSize:16,fontWeight:700,marginBottom:6}},"🔑 Groq API (Gratuito)"),
+      React.createElement("p",{style:{color:"var(--t2)",fontSize:13,lineHeight:1.6,marginBottom:16}},"Crie conta em ",React.createElement("a",{href:"https://console.groq.com",target:"_blank",style:{color:"#2D9CDB",textDecoration:"none",fontWeight:600}},"console.groq.com"),", gere uma key e cole aqui."),
+      React.createElement("div",{style:{display:"flex",gap:8,background:"var(--s2)",borderRadius:14,padding:"6px 6px 6px 14px",alignItems:"center",border:keySt==="invalid"?"1px solid #EB5757":"1px solid rgba(255,255,255,0.06)"}},
+        React.createElement("input",{type:"password",value:keyIn,onChange:function(e){setKeyIn(e.target.value);setKeySt("none")},onKeyDown:function(e){if(e.key==="Enter"&&keyIn.trim())validateKey(keyIn.trim())},placeholder:"gsk_xxx...",style:{flex:1,color:"var(--t1)",fontSize:14,fontFamily:"monospace",padding:"8px 0"}}),
+        React.createElement("button",{onClick:function(){keyIn.trim()&&validateKey(keyIn.trim())},style:{background:keyIn.trim()?"linear-gradient(135deg,#2D9CDB,#BB6BD9)":"var(--s1)",borderRadius:10,padding:"10px 20px",color:keyIn.trim()?"#fff":"var(--t2)",fontSize:13,fontWeight:700},className:"act"},keySt==="checking"?"...":"Conectar")
+      ),
+      keySt==="invalid"&&React.createElement("p",{style:{color:"#EB5757",fontSize:12,marginTop:8,fontWeight:600}},"⚠️ Key inválida")
+    )
+  );
+
+  /* ════════ HOME ════════ */
+  if(screen==="home") return React.createElement("div",{className:"scroll-y",style:{display:"flex",flexDirection:"column"}},
+    React.createElement("div",{style:{padding:"32px 24px 0",textAlign:"center"}},
+      React.createElement("div",{style:{fontSize:42,marginBottom:4}},"🗣️"),
+      React.createElement("h1",{style:{fontSize:26,fontWeight:800,background:"linear-gradient(135deg,#2D9CDB,#BB6BD9,#F2994A)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}},"Fluency Flow"),
+      React.createElement("p",{style:{color:"var(--t2)",fontSize:13,marginTop:4}},"Nível Avançado • 200 frases")
+    ),
+    React.createElement("div",{style:{padding:"28px 20px",display:"flex",flexDirection:"column",gap:14}},
+      // Flashcards button
+      React.createElement("button",{onClick:function(){nav("flashcards")},style:{background:"var(--s1)",border:"1px solid #F2C94C22",borderRadius:18,padding:22,textAlign:"left",display:"flex",alignItems:"center",gap:16},className:"act"},
+        React.createElement("div",{style:{width:56,height:56,borderRadius:16,background:"linear-gradient(135deg,#F2C94C,#D4A82F)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,flexShrink:0}},"🃏"),
+        React.createElement("div",null,
+          React.createElement("div",{style:{fontSize:17,fontWeight:700,color:"var(--t1)"}},"Flashcards"),
+          React.createElement("div",{style:{fontSize:13,color:"var(--t2)",marginTop:2}},"200 frases essenciais com áudio e repetição")
+        )
+      ),
+      // Conversation button
+      React.createElement("button",{onClick:function(){nav("conversation")},style:{background:"var(--s1)",border:"1px solid #2D9CDB22",borderRadius:18,padding:22,textAlign:"left",display:"flex",alignItems:"center",gap:16},className:"act"},
+        React.createElement("div",{style:{width:56,height:56,borderRadius:16,background:"linear-gradient(135deg,#2D9CDB,#0077B6)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,flexShrink:0}},"💬"),
+        React.createElement("div",null,
+          React.createElement("div",{style:{fontSize:17,fontWeight:700,color:"var(--t1)"}},"Conversação"),
+          React.createElement("div",{style:{fontSize:13,color:"var(--t2)",marginTop:2}},"Pratique com IA • Dia a Dia ou Trabalho")
+        )
+      ),
+      // Saved
+      LS.get("convSaved",[]).length>0&&React.createElement("button",{onClick:function(){nav("saved")},style:{background:"var(--s1)",border:"1px solid rgba(255,255,255,0.06)",borderRadius:14,padding:16,textAlign:"center",fontSize:14,fontWeight:700,color:"var(--t1)"},className:"act"},"📝 Conversas Salvas ("+LS.get("convSaved",[]).length+")")
+    ),
+    // Settings
+    React.createElement("div",{style:{padding:"0 20px 30px",textAlign:"center"}},
+      React.createElement("button",{onClick:function(){setApiKey("");LS.set("key","")},style:{color:"var(--t2)",fontSize:12,padding:8},className:"act"},"⚙️ Trocar API Key")
+    )
+  );
+
+  /* ════════ FLASHCARDS: CATEGORY ════════ */
+  if(screen==="flashcards") return React.createElement(React.Fragment,null,
+    React.createElement(TopBar,{title:"🃏 Flashcards",sub:"200 frases essenciais",onBack:function(){nav("home")},accent:"#F2C94C"}),
+    React.createElement("div",{className:"scroll-y",style:{padding:16,display:"flex",flexDirection:"column",gap:10}},
+      // All
+      React.createElement("button",{onClick:function(){setFcCat(null);setFcIdx(0);setFcFlip(false);setFcRecs([]);setFcRecCount(0);nav("flashcard")},style:{background:"var(--s1)",border:"1px solid #F2C94C44",borderRadius:14,padding:18,textAlign:"left",display:"flex",alignItems:"center",gap:12},className:"act"},
+        React.createElement("div",{style:{fontSize:24}},"📚"),
+        React.createElement("div",null,React.createElement("div",{style:{fontSize:15,fontWeight:700}},"Todas as Frases"),React.createElement("div",{style:{fontSize:12,color:"var(--t2)"}},"200 frases"))
+      ),
+      // Categories
+      CATEGORIES.map(function(c){
+        var count=PHRASES.filter(function(p){return p.cat===c}).length;
+        return React.createElement("button",{key:c,onClick:function(){setFcCat(c);setFcIdx(0);setFcFlip(false);setFcRecs([]);setFcRecCount(0);nav("flashcard")},style:{background:"var(--s1)",border:"1px solid rgba(255,255,255,0.04)",borderRadius:14,padding:16,textAlign:"left",display:"flex",alignItems:"center",gap:12},className:"act"},
+          React.createElement("div",{style:{fontSize:22}},CAT_EMOJI[c]||"📝"),
+          React.createElement("div",null,React.createElement("div",{style:{fontSize:14,fontWeight:700}},c),React.createElement("div",{style:{fontSize:12,color:"var(--t2)"}},count+" frases"))
+        );
+      })
+    )
+  );
+
+  /* ════════ FLASHCARD VIEW ════════ */
+  if(screen==="flashcard"&&currentCard) return React.createElement(React.Fragment,null,
+    React.createElement(TopBar,{title:currentCard.emoji+" "+(fcCat||"Todas"),sub:(fcIdx+1)+"/"+fcList.length,onBack:function(){nav("flashcards")},accent:"#F2C94C"}),
+    React.createElement("div",{className:"scroll-y",style:{padding:16,display:"flex",flexDirection:"column",alignItems:"center"}},
+      // Card
+      React.createElement("div",{style:{background:"var(--s1)",borderRadius:20,padding:24,width:"100%",maxWidth:400,border:"1px solid #F2C94C22",marginBottom:14}},
+        React.createElement("div",{style:{fontSize:11,fontWeight:700,color:"#F2C94C",textTransform:"uppercase",letterSpacing:1,marginBottom:4}},currentCard.cat),
+        React.createElement("div",{style:{fontSize:36,textAlign:"center",margin:"8px 0"}},currentCard.emoji),
+        React.createElement("div",{style:{fontSize:20,fontWeight:700,textAlign:"center",lineHeight:1.4,marginBottom:8,color:"#fff"}},currentCard.en),
+        React.createElement("div",{style:{display:"flex",justifyContent:"center",gap:8,marginBottom:12}},
+          React.createElement("button",{onClick:function(){speakEN(currentCard.en)},style:{background:"var(--s2)",color:"var(--t2)",padding:"8px 14px",borderRadius:10,fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6},className:"act"},React.createElement(IcoVol)," Ouvir")
+        ),
+        // Translation
+        fcFlip?React.createElement("div",{style:{animation:"fadeIn .2s"}},
+          React.createElement("div",{style:{background:"var(--s2)",borderRadius:14,padding:16,marginBottom:12}},
+            React.createElement("div",{style:{fontSize:10,fontWeight:700,color:"#2D9CDB",textTransform:"uppercase",marginBottom:6}},"🇧🇷 Tradução"),
+            React.createElement("div",{style:{fontSize:16,fontWeight:600,color:"var(--t1)"}},currentCard.pt)
+          ),
+          React.createElement("div",{style:{background:"var(--s2)",borderRadius:14,padding:16}},
+            React.createElement("div",{style:{fontSize:10,fontWeight:700,color:"#27AE60",textTransform:"uppercase",marginBottom:6}},"📝 Outros exemplos"),
+            currentCard.ex.map(function(e,j){
+              return React.createElement("div",{key:j,style:{fontSize:13,color:"var(--t2)",lineHeight:1.5,marginBottom:j<currentCard.ex.length-1?6:0,display:"flex",alignItems:"flex-start",gap:6}},
+                React.createElement("button",{onClick:function(){speakEN(e)},style:{color:"var(--t2)",padding:0,display:"flex",flexShrink:0,marginTop:2},className:"act"},React.createElement(IcoVol)),
+                React.createElement("span",null,e)
+              );
+            })
+          )
+        ):React.createElement("button",{onClick:function(){setFcFlip(true)},style:{width:"100%",background:"linear-gradient(135deg,#F2C94C,#D4A82F)",borderRadius:12,padding:"14px",color:"#000",fontSize:15,fontWeight:700,textAlign:"center"},className:"act"},"Mostrar Tradução + Exemplos")
+      ),
+
+      // Record section
+      fcFlip&&React.createElement("div",{style:{background:"var(--s1)",borderRadius:18,padding:20,width:"100%",maxWidth:400,border:"1px solid #EB575722",marginBottom:14}},
+        React.createElement("div",{style:{fontSize:12,fontWeight:700,color:"#EB5757",textTransform:"uppercase",marginBottom:10}},"🎙️ Repita a frase 3 vezes ("+(fcRecCount)+"/3)"),
+        React.createElement("p",{style:{fontSize:13,color:"var(--t2)",marginBottom:12,lineHeight:1.5}},"Grave você dizendo: \""+currentCard.en+"\""),
+        React.createElement("div",{style:{display:"flex",gap:8,marginBottom:12}},
+          fcRecCount<3&&React.createElement("button",{onClick:function(){fcRecording?stopRec():startRec()},style:{flex:1,background:fcRecording?"#EB5757":"var(--s2)",borderRadius:12,padding:"14px",color:fcRecording?"#fff":"var(--t1)",fontSize:14,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",gap:8,animation:fcRecording?"recPulse 1s ease infinite":"none"},className:"act"},
+            React.createElement(IcoMic,{on:fcRecording}),fcRecording?"Parar ■":"Gravar 🎙️"
+          ),
+          fcRecCount>=3&&React.createElement("div",{style:{flex:1,background:"#27AE6018",borderRadius:12,padding:14,textAlign:"center",color:"#27AE60",fontSize:14,fontWeight:700}},"✅ 3/3 gravações feitas!")
+        ),
+        // Playback
+        fcRecs.length>0&&React.createElement("div",{style:{display:"flex",flexDirection:"column",gap:8}},
+          React.createElement("div",{style:{fontSize:11,fontWeight:700,color:"var(--t2)",textTransform:"uppercase",marginBottom:2}},"Suas gravações:"),
+          fcRecs.map(function(url,j){
+            return React.createElement("div",{key:j,style:{display:"flex",alignItems:"center",gap:8}},
+              React.createElement("span",{style:{fontSize:12,color:"var(--t2)",fontWeight:600}},"#"+(j+1)),
+              React.createElement("audio",{controls:true,src:url,style:{flex:1,height:36}}),
+              React.createElement("button",{onClick:function(){URL.revokeObjectURL(url);setFcRecs(function(r){return r.filter(function(_,k){return k!==j})});setFcRecCount(function(c){return c-1})},style:{color:"#EB5757",fontSize:12,padding:"4px 8px",background:"var(--s2)",borderRadius:8},className:"act"},"✕")
+            );
+          })
+        )
+      ),
+
+      // Navigation
+      React.createElement("div",{style:{display:"flex",gap:10,width:"100%",maxWidth:400}},
+        React.createElement("button",{onClick:function(){setFcIdx(function(i){return(i-1+fcList.length)%fcList.length});setFcFlip(false);setFcRecs([]);setFcRecCount(0)},style:{flex:1,padding:14,borderRadius:12,border:"1px solid rgba(255,255,255,0.06)",background:"var(--s1)",color:"var(--t1)",fontSize:14,fontWeight:700},className:"act"},"← Anterior"),
+        React.createElement("button",{onClick:function(){setFcIdx(function(i){return(i+1)%fcList.length});setFcFlip(false);setFcRecs([]);setFcRecCount(0)},style:{flex:1,padding:14,borderRadius:12,background:"linear-gradient(135deg,#F2C94C,#D4A82F)",color:"#000",fontSize:14,fontWeight:700},className:"act"},"Próximo →")
+      ),
+      React.createElement("div",{style:{height:20}})
+    )
+  );
+
+  /* ════════ CONVERSATION SELECT ════════ */
+  if(screen==="conversation") return React.createElement(React.Fragment,null,
+    React.createElement(TopBar,{title:"💬 Conversação",sub:"Escolha o tema",onBack:function(){nav("home")},accent:"#2D9CDB"}),
+    React.createElement("div",{style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24,gap:16}},
+      React.createElement("p",{style:{color:"var(--t2)",fontSize:14,textAlign:"center",lineHeight:1.6,maxWidth:320}},"A IA vai conversar com você em inglês. Responda em português ou inglês — ela corrige e melhora suas respostas."),
+      React.createElement("button",{onClick:function(){startConv("daily")},style:{width:"100%",maxWidth:340,background:"var(--s1)",border:"1px solid #27AE6022",borderRadius:18,padding:22,display:"flex",alignItems:"center",gap:16,textAlign:"left"},className:"act"},
+        React.createElement("div",{style:{width:52,height:52,borderRadius:14,background:"linear-gradient(135deg,#27AE60,#1B7A3D)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,flexShrink:0}},"☀️"),
+        React.createElement("div",null,React.createElement("div",{style:{fontSize:16,fontWeight:700}},"Dia a Dia"),React.createElement("div",{style:{fontSize:13,color:"var(--t2)",marginTop:2}},"Conversa casual, hobbies, rotina"))
+      ),
+      React.createElement("button",{onClick:function(){startConv("work")},style:{width:"100%",maxWidth:340,background:"var(--s1)",border:"1px solid #F2994A22",borderRadius:18,padding:22,display:"flex",alignItems:"center",gap:16,textAlign:"left"},className:"act"},
+        React.createElement("div",{style:{width:52,height:52,borderRadius:14,background:"linear-gradient(135deg,#F2994A,#D4782F)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,flexShrink:0}},"💼"),
+        React.createElement("div",null,React.createElement("div",{style:{fontSize:16,fontWeight:700}},"Entrevista / Trabalho"),React.createElement("div",{style:{fontSize:13,color:"var(--t2)",marginTop:2}},"Reuniões, entrevistas, profissional"))
+      )
+    )
+  );
+
+  /* ════════ CONVERSATION ACTIVE ════════ */
+  if(screen==="conv") {
+    var ac=convType==="daily"?"#27AE60":"#F2994A";
+    return React.createElement(React.Fragment,null,
+      React.createElement(TopBar,{title:convType==="daily"?"☀️ Dia a Dia":"💼 Trabalho",sub:"Conversação com IA",onBack:function(){
+        if(convMsgs.length>0&&!convDone){setConvDone(true)}else{setConvType(null);setConvMsgs([]);setConvDone(false);nav("conversation")}
+      },accent:ac}),
+      // Messages
+      React.createElement("div",{className:"scroll-y",style:{padding:16,display:"flex",flexDirection:"column",gap:12}},
+        convMsgs.map(function(m,i){
+          if(m.role==="user") return React.createElement("div",{key:i,style:{alignSelf:"flex-end",maxWidth:"85%",animation:"fadeIn .2s"}},
+            React.createElement("div",{style:{background:"linear-gradient(135deg,"+ac+","+ac+"cc)",borderRadius:"18px 18px 4px 18px",padding:"12px 16px",fontSize:14,lineHeight:1.5}},m.content)
+          );
+          if(m.loading) return React.createElement(Dots,{key:i,c:ac});
+          var d=m.data;if(!d)return null;
+          return React.createElement("div",{key:i,style:{display:"flex",flexDirection:"column",gap:8,maxWidth:"92%",animation:"fadeIn .3s"}},
+            // AI message
+            React.createElement("div",{style:{background:"var(--s1)",borderRadius:"18px 18px 18px 4px",padding:16,border:"1px solid "+ac+"22"}},
+              React.createElement("div",{style:{fontSize:15,lineHeight:1.6,color:"#fff",marginBottom:8}},d.message),
+              React.createElement("div",{style:{fontSize:12,color:"var(--t2)",fontStyle:"italic"}},d.your_translation),
+              React.createElement("button",{onClick:function(){speakEN(d.message)},style:{marginTop:8,background:"var(--s2)",color:"var(--t2)",padding:"6px 12px",borderRadius:8,fontSize:11,display:"flex",alignItems:"center",gap:4},className:"act"},React.createElement(IcoVol)," Ouvir")
+            ),
+            // Correction
+            d.correction&&React.createElement("div",{style:{background:"var(--s1)",borderRadius:14,padding:"12px 14px",border:"1px solid #2D9CDB22"}},
+              React.createElement("div",{style:{fontSize:10,fontWeight:700,color:"#2D9CDB",textTransform:"uppercase",marginBottom:4}},"✏️ Melhor forma de dizer:"),
+              React.createElement("div",{style:{fontSize:14,fontWeight:600,color:"var(--t1)",lineHeight:1.5}},d.correction),
+              React.createElement("button",{onClick:function(){speakEN(d.correction)},style:{marginTop:6,background:"var(--s2)",color:"var(--t2)",padding:"4px 10px",borderRadius:8,fontSize:11,display:"flex",alignItems:"center",gap:4},className:"act"},React.createElement(IcoVol)," Ouvir correção")
+            ),
+            // Tips
+            d.tips&&d.tips.length>0&&d.tips[0]&&React.createElement("div",{style:{background:"var(--s1)",borderRadius:12,padding:"10px 14px",border:"1px solid rgba(255,255,255,0.04)"}},
+              React.createElement("div",{style:{fontSize:10,fontWeight:700,color:"#F2C94C",textTransform:"uppercase",marginBottom:4}},"💡 Dica"),
+              d.tips.map(function(t,j){return React.createElement("div",{key:j,style:{fontSize:13,color:"var(--t2)",lineHeight:1.5}},t)})
+            )
+          );
+        }),
+        React.createElement("div",{ref:endRef})
+      ),
+      // Done overlay
+      convDone?React.createElement("div",{className:"safe-b",style:{padding:16,background:"var(--s1)",borderTop:"1px solid rgba(255,255,255,0.06)",flexShrink:0}},
+        convSaved.length>0?React.createElement("div",null,
+          React.createElement("p",{style:{fontSize:14,fontWeight:700,color:"#27AE60",marginBottom:12,textAlign:"center"}},"✅ "+convSaved.length+" correções salvas!"),
+          React.createElement("button",{onClick:function(){setConvType(null);setConvMsgs([]);setConvDone(false);nav("home")},style:{width:"100%",background:"linear-gradient(135deg,#2D9CDB,#0077B6)",borderRadius:12,padding:14,color:"#fff",fontSize:14,fontWeight:700},className:"act"},"Voltar ao Início")
+        ):React.createElement("div",{style:{display:"flex",flexDirection:"column",gap:10}},
+          React.createElement("p",{style:{fontSize:14,color:"var(--t1)",fontWeight:700,textAlign:"center"}},"Encerrar conversa?"),
+          React.createElement("button",{onClick:function(){saveConversation()},style:{width:"100%",background:"linear-gradient(135deg,#27AE60,#1B7A3D)",borderRadius:12,padding:14,color:"#fff",fontSize:14,fontWeight:700},className:"act"},"💾 Salvar Correções e Encerrar"),
+          React.createElement("button",{onClick:function(){setConvDone(false)},style:{width:"100%",background:"var(--s2)",borderRadius:12,padding:14,color:"var(--t2)",fontSize:14,fontWeight:600},className:"act"},"Continuar Conversando")
+        )
+      ):React.createElement(ChatInput,{val:convInput,setVal:setConvInput,onSend:sendConv,loading:convLoading,accent:ac})
+    );
+  }
+
+  /* ════════ SAVED CONVERSATIONS ════════ */
+  if(screen==="saved"){
+    var allSaved=LS.get("convSaved",[]);
+    return React.createElement(React.Fragment,null,
+      React.createElement(TopBar,{title:"📝 Conversas Salvas",sub:allSaved.length+" correções",onBack:function(){nav("home")}}),
+      React.createElement("div",{className:"scroll-y",style:{padding:16}},
+        allSaved.length===0?React.createElement("p",{style:{textAlign:"center",color:"var(--t2)",padding:"40px 0"}},"Nenhuma conversa salva"):
+        allSaved.map(function(s,i){
+          return React.createElement("div",{key:i,style:{background:"var(--s1)",borderRadius:14,padding:16,marginBottom:10,border:"1px solid rgba(255,255,255,0.04)"}},
+            React.createElement("div",{style:{fontSize:11,fontWeight:700,color:"#EB5757",textTransform:"uppercase",marginBottom:4}},"Você disse:"),
+            React.createElement("div",{style:{fontSize:13,color:"var(--t2)",marginBottom:8}},s.original),
+            React.createElement("div",{style:{fontSize:11,fontWeight:700,color:"#27AE60",textTransform:"uppercase",marginBottom:4}},"Melhor forma:"),
+            React.createElement("div",{style:{fontSize:14,fontWeight:600,color:"var(--t1)",marginBottom:6}},s.corrected),
+            React.createElement("button",{onClick:function(){speakEN(s.corrected)},style:{background:"var(--s2)",color:"var(--t2)",padding:"6px 10px",borderRadius:8,fontSize:12,display:"flex",alignItems:"center",gap:4},className:"act"},React.createElement(IcoVol)," Ouvir")
+          );
+        }),
+        allSaved.length>0&&React.createElement("button",{onClick:function(){LS.set("convSaved",[]);nav("home")},style:{width:"100%",padding:14,borderRadius:12,background:"var(--s2)",color:"#EB5757",fontSize:13,fontWeight:700,marginTop:10},className:"act"},"🗑️ Limpar Tudo")
+      )
+    );
+  }
+
+  return null;
+}
+
+ReactDOM.createRoot(document.getElementById("app")).render(React.createElement(App));
+</script>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){})</script>
+</body>
+</html>
